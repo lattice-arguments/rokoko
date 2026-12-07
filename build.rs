@@ -34,14 +34,21 @@ fn emit_ring() {
     };
     println!("cargo:rerun-if-changed={}", path.display());
     println!("cargo::rustc-check-cfg=cfg(rokoko_ring, values(any()))");
+    println!("cargo::rustc-check-cfg=cfg(crt_root)");
     if let Some(stem) = path.file_stem() {
-        println!("cargo::rustc-cfg=rokoko_ring={:?}", stem.to_string_lossy());
+        let stem = stem.to_string_lossy();
+        println!("cargo::rustc-cfg=rokoko_ring={stem:?}");
     }
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| fail(&path, &format!("cannot read the ring spec: {e}")));
     let spec = parse_ring(&text).unwrap_or_else(|e| fail(&path, &e));
     if let Err(e) = validate_ring(&spec) {
         fail(&path, &e);
+    }
+    // The CRT root commitment beats the kernel over `q` only with threads, and its transform
+    // unrolls degrees 128 and 256.
+    if std::env::var_os("CARGO_FEATURE_PARALLEL").is_some() && matches!(spec.degree, 128 | 256) {
+        println!("cargo::rustc-cfg=crt_root");
     }
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let slot_degree = slot_degree(spec.degree, spec.mod_q);

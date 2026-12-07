@@ -47,7 +47,7 @@ fn run(
     tracing::debug!("Generating CRS...");
 
     let crs_start = std::time::Instant::now();
-    let crs = CRS::gen_prover_crs(&config);
+    let crs = CRS::gen_prover_crs(&config, witness_config);
     let verifier_crs = CRS::gen_verifier_crs(&config);
     let crs_duration = crs_start.elapsed().as_nanos();
     println!("TOTAL CRS gen time: {:?} ns", crs_duration);
@@ -59,8 +59,27 @@ fn run(
     let start = std::time::Instant::now();
 
     let commit_span = tracing::info_span!("commit").entered();
-    let witness_decomposed = decompose_witness(&witness, witness_config);
-    let (commitment_with_aux, rc_commitment) = commit(&crs, &config, &witness_decomposed);
+    #[cfg(not(crt_root))]
+    let (witness_decomposed, digits) = (decompose_witness(&witness, witness_config), None);
+    #[cfg(crt_root)]
+    let (witness_decomposed, digits) = {
+        // Handing the digits over beats re-deriving them, but only while the array is small
+        // enough to allocate cheaply; past that the commitment narrows a column tile at a time.
+        const DIGIT_BUDGET: usize = 2 << 30;
+        let wanted = witness.data.len()
+            * witness_config.decomposition_chunks
+            * std::mem::size_of::<crate::protocol::project_coarse::Signed16RingElement>()
+            <= DIGIT_BUDGET;
+        if wanted {
+            let (decomposed, digits) =
+                crate::protocol::params::decompose_witness_with_digits(&witness, witness_config);
+            (decomposed, Some(digits))
+        } else {
+            (decompose_witness(&witness, witness_config), None)
+        }
+    };
+    let (commitment_with_aux, rc_commitment) =
+        commit(&crs, &config, &witness_decomposed, digits.as_ref());
     drop(commit_span);
 
     let commit_duration = start.elapsed().as_nanos();
@@ -212,7 +231,7 @@ pub fn execute_snark(inst: &Instantiation) {
     let config = inst.root();
 
     tracing::debug!("Generating CRS...");
-    let crs = CRS::gen_prover_crs(&config);
+    let crs = CRS::gen_prover_crs(&config, &inst.witness);
     let verifier_crs = CRS::gen_verifier_crs(&config);
 
     let mut sumcheck_context = init_sumcheck(&crs, &config);
@@ -231,7 +250,7 @@ pub fn execute_snark(inst: &Instantiation) {
 
     let start = std::time::Instant::now();
     let _commit_span = tracing::info_span!("commit").entered();
-    let (commitment_with_aux, rc_commitment) = commit(&crs, &config, &witness);
+    let (commitment_with_aux, rc_commitment) = commit(&crs, &config, &witness, None);
     drop(_commit_span);
     println!("TOTAL Commit time: {:?} ns", start.elapsed().as_nanos());
 
@@ -383,6 +402,7 @@ mod tests {
         SumcheckRoundProof,
     };
     use crate::protocol::crs::{VerifierCRS, CRS};
+    use crate::protocol::params::InitialWitnessParams;
     use crate::protocol::sumcheck::{init_sumcheck, SumcheckContext};
     use crate::protocol::sumchecks::{
         builder_verifier::init_verifier, context_verifier::VerifierSumcheckContext,
@@ -412,7 +432,7 @@ mod tests {
             config: &SumcheckConfig,
             raw: impl FnOnce(usize) -> Vec<RingElement>,
         ) -> Honest {
-            let crs = CRS::gen_prover_crs(config);
+            let crs = CRS::gen_prover_crs(config, &input_witness(config));
             Honest::prove_in(config, &crs, &mut init_sumcheck(&crs, config), raw)
         }
 
@@ -428,10 +448,10 @@ mod tests {
                 parties::{commiter::commit, prover::prover_round},
             };
 
-            let input_chunks = 2;
-            let base_log = 15;
-            let height = config.witness_height / input_chunks;
-            let width = config.witness_width;
+            let input = input_witness(config);
+            let (input_chunks, base_log) =
+                (input.decomposition_chunks, input.decomposition_base_log);
+            let (height, width) = (input.height, input.width);
 
             let sampled = (0..config.nof_openings)
                 .map(|_| sample_initial_evaluation_points(height, width, base_log, input_chunks))
@@ -453,7 +473,7 @@ mod tests {
                 data: decompose(&raw, base_log as u64, input_chunks),
             };
 
-            let (commitment_with_aux, rc_commitment) = commit(crs, config, &witness);
+            let (commitment_with_aux, rc_commitment) = commit(crs, config, &witness, None);
 
             let (proof, claims) = prover_round(
                 crs,
@@ -519,6 +539,16 @@ mod tests {
                 None,
                 None,
             );
+        }
+    }
+
+    fn input_witness(config: &SumcheckConfig) -> InitialWitnessParams {
+        InitialWitnessParams {
+            height: config.witness_height / 2,
+            width: config.witness_width,
+            decomposition_base_log: 15,
+            decomposition_chunks: 2,
+            initial_norm_log: 13,
         }
     }
 
@@ -935,7 +965,7 @@ mod tests {
     fn a_context_serves_one_proof() {
         init_common();
         let config = sumcheck_config(three_openings_aux());
-        let crs = CRS::gen_prover_crs(&config);
+        let crs = CRS::gen_prover_crs(&config, &input_witness(&config));
         let mut prover_context = init_sumcheck(&crs, &config);
         let first = Honest::prove_in(&config, &crs, &mut prover_context, short_witness);
         let refusal_to_prove = refusal(|| {

@@ -20,7 +20,9 @@ Features are defined in `Cargo.toml`; the defaults already include:
 - `unsafe-sumcheck` — turns on unsafe sumcheck optimizations
 
 Other useful features: `snark` (exact-norm SNARK mode), `calibration` (prints the measured norms
-as a paste-ready `NB_*` table, e.g. `cargo run --release --features calibration -- p-26`), `profile`.
+as a paste-ready `NB_*` table, e.g. `cargo run --release --features calibration -- p-26`), `profile`,
+`parallel` (multi-threaded decomposition and commitment; on rings of degree 128 and 256 it also commits the root
+over a CRT basis of 16-bit primes instead of the IFMA slot kernel over q).
 
 ## The ring
 

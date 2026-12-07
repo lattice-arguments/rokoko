@@ -67,6 +67,12 @@ pub struct InitialWitnessParams {
     pub initial_norm_log: usize,
 }
 
+impl InitialWitnessParams {
+    pub fn digit_bound(&self) -> u64 {
+        1u64 << (self.decomposition_base_log - 1)
+    }
+}
+
 pub fn witness_sampler(params: &InitialWitnessParams) -> VerticallyAlignedMatrix<RingElement> {
     VerticallyAlignedMatrix {
         height: params.height,
@@ -96,6 +102,40 @@ pub fn decompose_witness(
         data: decomposed_data,
         used_cols: witness.width,
     }
+}
+
+/// The decomposition and the same digits narrowed to `i16` in the coefficient domain, which is
+/// the form the CRT commitment consumes.
+#[cfg(crt_root)]
+#[tracing::instrument(skip_all, name = "commit::decompose_witness")]
+pub fn decompose_witness_with_digits(
+    witness: &VerticallyAlignedMatrix<RingElement>,
+    params: &InitialWitnessParams,
+) -> (
+    VerticallyAlignedMatrix<RingElement>,
+    VerticallyAlignedMatrix<crate::protocol::project_coarse::Signed16RingElement>,
+) {
+    let mut digits = Vec::new();
+    let decomposed_data = crate::common::decomposition::decompose_into(
+        &witness.data,
+        params.decomposition_base_log as u64,
+        params.decomposition_chunks,
+        Some(&mut digits),
+    );
+    let height = witness.height * params.decomposition_chunks;
+    let decomposed = VerticallyAlignedMatrix {
+        height,
+        width: witness.width,
+        data: decomposed_data,
+        used_cols: witness.width,
+    };
+    let digits = VerticallyAlignedMatrix {
+        height,
+        width: witness.width,
+        data: digits,
+        used_cols: witness.width,
+    };
+    (decomposed, digits)
 }
 
 /// Sizing rule for targets between parameter sets: keep the set's height and drop column bits
