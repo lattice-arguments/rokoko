@@ -21,7 +21,7 @@ Features are defined in `Cargo.toml`; the defaults already include:
 
 Other useful features: `snark` (exact-norm SNARK mode), `calibration` (prints the measured norms
 as a paste-ready `NB_*` table, e.g. `cargo run --release --features calibration -- p-26`), `profile`,
-`parallel` (multi-threaded decomposition and commitment; on the rings in `CRT_ROOT_RINGS` in `build.rs` it also commits the root
+`parallel` (multi-threaded decomposition and commitment; on rings of degree 128 and 256 it also commits the root
 over a CRT basis of 16-bit primes instead of the IFMA slot kernel over q).
 
 ## The ring
