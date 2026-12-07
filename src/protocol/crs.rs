@@ -6,6 +6,7 @@ use crate::common::{
 };
 use crate::protocol::commitment::RecursionConfig;
 use crate::protocol::config::{Config, Projection, SimpleConfig, SumcheckConfig};
+use crate::protocol::params::InitialWitnessParams;
 
 pub type CK = Vec<PreprocessedRow>;
 pub type SCK = Vec<StructuredRow>;
@@ -14,6 +15,13 @@ pub type SCK = Vec<StructuredRow>;
 pub struct CRS {
     pub cks: Vec<CK>,             // Commitment keys for each witness length
     pub structured_cks: Vec<SCK>, // Structured commitment keys for each witness length
+    /// The root key in the CRT basis, planned from the witness schedule rather than from a
+    /// witness, so that the transform of the key never sits on the commitment's critical path.
+    #[cfg(crt_root)]
+    pub crt_root: Option<(
+        crate::protocol::commitment_crt::Plan,
+        crate::protocol::commitment_crt::CrtKey,
+    )>,
 }
 
 /// Only the structured keys; the expanded rows are prover-side preprocessing.
@@ -149,10 +157,13 @@ impl CRS {
         CRS {
             cks,
             structured_cks,
+            #[cfg(crt_root)]
+            crt_root: None,
         }
     }
 
-    pub fn gen_prover_crs(config: &SumcheckConfig) -> CRS {
+    #[cfg_attr(not(crt_root), allow(unused_variables))]
+    pub fn gen_prover_crs(config: &SumcheckConfig, witness: &InitialWitnessParams) -> CRS {
         let rows = key_rows_of(config);
         let structured_cks = gen_structured_cks(
             config.composed_witness_length,
@@ -168,10 +179,23 @@ impl CRS {
                     .collect()
             })
             .collect();
-        CRS {
+        #[allow(unused_mut)]
+        let mut crs = CRS {
             cks,
             structured_cks,
+            #[cfg(crt_root)]
+            crt_root: None,
+        };
+        #[cfg(crt_root)]
+        {
+            use crate::protocol::commitment_crt::{CrtKey, Plan};
+            let rows = config.witness_height;
+            let rank = config.basic_commitment_rank;
+            let plan = Plan::for_shape(rows, witness.digit_bound(), rank);
+            let key = CrtKey::preprocess(crs.ck_for_wit_dim(rows), rank, &plan);
+            crs.crt_root = Some((plan, key));
         }
+        crs
     }
 
     pub fn gen_verifier_crs(config: &SumcheckConfig) -> VerifierCRS {

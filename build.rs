@@ -25,6 +25,9 @@ struct RingSpec {
     projection_batches: u64,
 }
 
+/// The CRT root commitment beats the kernel over `q` only with threads.
+const CRT_ROOT_RINGS: [&str; 2] = ["default", "n128_d4"];
+
 fn emit_ring() {
     println!("cargo:rerun-if-env-changed=ROKOKO_RING");
     let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -34,8 +37,14 @@ fn emit_ring() {
     };
     println!("cargo:rerun-if-changed={}", path.display());
     println!("cargo::rustc-check-cfg=cfg(rokoko_ring, values(any()))");
+    println!("cargo::rustc-check-cfg=cfg(crt_root)");
     if let Some(stem) = path.file_stem() {
-        println!("cargo::rustc-cfg=rokoko_ring={:?}", stem.to_string_lossy());
+        let stem = stem.to_string_lossy();
+        println!("cargo::rustc-cfg=rokoko_ring={stem:?}");
+        if std::env::var_os("CARGO_FEATURE_PARALLEL").is_some() && CRT_ROOT_RINGS.contains(&&*stem)
+        {
+            println!("cargo::rustc-cfg=crt_root");
+        }
     }
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| fail(&path, &format!("cannot read the ring spec: {e}")));

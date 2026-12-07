@@ -90,10 +90,18 @@ fn main() {
     // Trigger CPU feature detection and print the detected features
     incomplete_rexl::cpu_features::print_features();
 
-    println!(
-        "Using {}-bits commitment...",
-        rokoko::common::config::MOD_Q.ilog2() + 1
-    );
+    #[cfg(crt_root)]
+    {
+        println!("Using CRT root commitment...");
+    }
+
+    #[cfg(not(crt_root))]
+    {
+        println!(
+            "Using {}-bits commitment...",
+            rokoko::common::config::MOD_Q.ilog2() + 1
+        );
+    }
 
     #[cfg(feature = "parallel")]
     {
