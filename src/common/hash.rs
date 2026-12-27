@@ -2,6 +2,7 @@ use crate::common::arithmetic::field_to_ring_element_into;
 use crate::common::config::{DEGREE, MOD_Q};
 use crate::common::ring_arithmetic::*;
 use crate::common::short_challenge::sample_short_challenge_into;
+use crate::common::structured_row::StructuredRow;
 use crate::common::sumcheck_element::SumcheckElement;
 use crate::hexl::bindings::eltwise_reduce_mod;
 use blake3::Hasher;
@@ -57,6 +58,11 @@ impl HashWrapper {
         for element in elements {
             self.update_with_ring_element(element);
         }
+    }
+
+    pub fn update_with_structured_row(&mut self, row: &StructuredRow) {
+        self.update_with_u64(row.tensor_layers.len() as u64);
+        self.update_with_ring_element_slice(&row.tensor_layers);
     }
 
     pub fn update_with_field_extension_element(&mut self, element: &FieldExtension) {
