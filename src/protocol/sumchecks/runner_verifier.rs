@@ -155,6 +155,7 @@ pub fn sumcheck_verifier(
     evaluation_points_inner: &[StructuredRow],
     evaluation_points_outer: &[StructuredRow],
     claims: &[RingElement],
+    root: bool,
     hash_wrapper: &mut HashWrapper,
 ) -> Vec<RingElement> {
     assert!(
@@ -163,6 +164,13 @@ pub fn sumcheck_verifier(
     );
 
     hash_wrapper.update_with_ring_element_slice(rc_commitment);
+    // a later round's points and claims are already transcript outputs
+    if root {
+        for row in evaluation_points_inner.iter().chain(evaluation_points_outer) {
+            hash_wrapper.update_with_structured_row(row);
+        }
+        hash_wrapper.update_with_ring_element_slice(claims);
+    }
     hash_wrapper.update_with_ring_element_slice(&round_proof.rc_opening_inner);
     let mut projection_matrix =
         ProjectionMatrix::new(config.projection_ratio, config.projection_height);

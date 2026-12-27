@@ -82,7 +82,7 @@ pub fn prover_round(
     evaluation_points_inner: &Vec<StructuredRow>,
     evaluation_points_outer: &Vec<StructuredRow>,
     sumcheck_context: &mut SumcheckContext,
-    with_claims: bool,
+    root: bool,
     hash_wrapper: Option<HashWrapper>,
     boundary: Option<BoundaryCapture<'_, ProverBoundary>>,
 ) -> (SumcheckRoundProof, Option<Vec<RingElement>>) {
@@ -100,13 +100,20 @@ pub fn prover_round(
             false,
         );
 
-        let claims = if with_claims {
+        let claims = if root {
             Some(outer_eval_claims(&opening.rhs, evaluation_points_outer))
         } else {
             None
         };
         (opening, claims)
     };
+
+    if let Some(claims) = &claims {
+        for row in evaluation_points_inner.iter().chain(evaluation_points_outer) {
+            hash_wrapper.update_with_structured_row(row);
+        }
+        hash_wrapper.update_with_ring_element_slice(claims);
+    }
 
     let rc_opening = {
         let _s = tracing::info_span!("prover_round::rc_opening").entered();

@@ -107,7 +107,7 @@ fn run(
         }),
     );
     drop(prover_span);
-    let claims = claims.expect("Prover round must return claims when with_claims is true.");
+    let claims = claims.expect("the root round returns its claims");
     {
         let _s = tracing::info_span!("verify_claims").entered();
         check_prover_claims_match_witness(&witness, &evaluation_points, &claims);
@@ -330,7 +330,7 @@ pub fn execute_snark(inst: &Instantiation) {
         &chain_inputs.evaluation_points_inner,
         &chain_inputs.evaluation_points_outer,
         &mut sumcheck_context,
-        false,
+        true,
         Some(hash_wrapper),
         None,
     );

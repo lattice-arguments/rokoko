@@ -38,7 +38,6 @@ use crate::{
     },
 };
 
-#[tracing::instrument(skip_all, name = "verifier_round")]
 pub fn verifier_round(
     crs: &VerifierCRS,
     config: &SumcheckConfig,
@@ -47,6 +46,35 @@ pub fn verifier_round(
     evaluation_points_inner: &[StructuredRow],
     evaluation_points_outer: &[StructuredRow],
     claims: &[RingElement],
+    sumcheck_context_verifier: &mut VerifierSumcheckContext,
+    hash_wrapper_verifier: Option<HashWrapper>,
+    boundary: Option<BoundaryCapture<'_, VerifierBoundary>>,
+) {
+    verify_round(
+        crs,
+        config,
+        rc_commitment,
+        round_proof,
+        evaluation_points_inner,
+        evaluation_points_outer,
+        claims,
+        true,
+        sumcheck_context_verifier,
+        hash_wrapper_verifier,
+        boundary,
+    );
+}
+
+#[tracing::instrument(skip_all, name = "verifier_round")]
+fn verify_round(
+    crs: &VerifierCRS,
+    config: &SumcheckConfig,
+    rc_commitment: &[RingElement],
+    round_proof: &SumcheckRoundProof,
+    evaluation_points_inner: &[StructuredRow],
+    evaluation_points_outer: &[StructuredRow],
+    claims: &[RingElement],
+    root: bool,
     sumcheck_context_verifier: &mut VerifierSumcheckContext,
     hash_wrapper_verifier: Option<HashWrapper>,
     boundary: Option<BoundaryCapture<'_, VerifierBoundary>>,
@@ -70,6 +98,7 @@ pub fn verifier_round(
         &evaluation_points_inner,
         &evaluation_points_outer,
         &claims,
+        root,
         &mut hash_wrapper_verifier,
     );
 
@@ -148,7 +177,7 @@ pub fn verifier_round(
                         round_proof.claim_over_witness_conjugate.conjugate(),
                     ];
 
-                    verifier_round(
+                    verify_round(
                         crs,
                         &next_sumcheck_config,
                         next_round_commiments_recursive.as_slice(),
@@ -156,6 +185,7 @@ pub fn verifier_round(
                         &inner_rows,
                         &outer_rows,
                         &new_claims,
+                        false,
                         match sumcheck_context_verifier.next.as_deref_mut() {
                             Some(NextVerifierSumcheckContext::Simple(ctx)) => ctx,
                             _ => panic!("Expected Simple context for next round."),
